@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Generador de Figuritas - Mundial 2026 - SSR</title>
+  
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;700;900&display=swap');
+    
+    body { font-family: 'Roboto', sans-serif; }
+    
+    :root {
+      --color-bg: #4EC8D0;
+      --color-block: #167F86;
+      --card-w: 280px;
+      --card-h: 392px; 
+    }
+
+    @media print {
+      body * { visibility: hidden; margin: 0; padding: 0; }
+      #print-sheet, #print-sheet * { visibility: visible; }
+      #print-sheet {
+        position: absolute; left: 0; top: 0;
+        width: 210mm; padding: 10mm;
+        display: grid !important;
+        grid-template-columns: repeat(3, 1fr);
+        grid-auto-rows: min-content;
+        gap: 5mm;
+      }
+      .sticker-print-wrapper {
+        width: 50mm; height: 70mm;
+        position: relative;
+        border: 1px dashed #ccc; 
+      }
+      .sticker-print-wrapper .card-content {
+        transform-origin: top left;
+        transform: scale(calc(50 / 74.08)); 
+      }
+      .no-print { display: none !important; }
+    }
+
+    .vertical-text {
+      writing-mode: vertical-rl;
+      text-orientation: upright;
+      letter-spacing: -2px;
+    }
+  </style>
+</head>
+<body class="bg-gray-100 min-h-screen p-4 md:p-8">
+
+  <div id="app-container" class="max-w-5xl mx-auto bg-white rounded-2xl shadow-xl overflow-hidden flex flex-col md:flex-row border border-gray-200">
+    
+    <!-- PANEL IZQUIERDO: FORMULARIO -->
+    <div class="w-full md:w-1/2 p-6 md:p-8 bg-gray-50 border-r border-gray-200">
+      <h2 class="text-2xl font-black text-gray-800 mb-6 flex items-center gap-2">
+        <i data-lucide="settings-2" class="text-[#167F86]"></i> Parámetros
+      </h2>
+      
+      <div class="space-y-5">
+        <div>
+          <label class="block text-sm font-bold text-gray-700 mb-2">1. Fotografía de Frente</label>
+          <div class="relative border-2 border-dashed border-[#4EC8D0] rounded-xl p-6 flex flex-col items-center justify-center hover:bg-[#e0f7f9] transition cursor-pointer bg-white group">
+            <input type="file" id="photo-upload" accept="image/*" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10">
+            <i data-lucide="image-plus" class="w-10 h-10 text-[#4EC8D0] mb-2 group-hover:scale-110 transition"></i>
+            <span class="text-sm font-bold text-gray-600">Haz clic o arrastra una foto</span>
+            <span class="text-xs text-gray-400 mt-1">Fondo claro, buena iluminación</span>
+          </div>
+        </div>
+
+        <div class="space-y-4">
+          <label class="block text-sm font-bold text-gray-700 mb-2 border-b pb-1">2. Datos del Jugador</label>
+          
+          <div>
+            <label class="block text-xs font-bold text-gray-600 mb-1">Nombre Completo</label>
+            <input type="text" id="in-name" class="w-full p-2.5 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#167F86] outline-none uppercase text-sm font-bold" placeholder="EJ: LIONEL MESSI">
+          </div>
+
+          <div class="grid grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-gray-600 mb-1">Nacimiento</label>
+              <input type="text" id="in-dob" class="w-full p-2.5 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#167F86] outline-none text-sm" placeholder="DD/MM/AAAA">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-gray-600 mb-1">Estatura</label>
+              <input type="text" id="in-height" class="w-full p-2.5 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#167F86] outline-none text-sm" placeholder="1,70 m">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-gray-600 mb-1">Peso</label>
+              <input type="text" id="in-weight" class="w-full p-2.5 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#167F86] outline-none text-sm" placeholder="72 kg">
+            </div>
+          </div>
+        </div>
+
+        <button id="btn-generate" class="w-full py-3.5 rounded-xl font-black text-white bg-gradient-to-r from-[#167F86] to-[#4EC8D0] hover:opacity-90 transition shadow-lg flex items-center justify-center gap-2 mt-2">
+          <i data-lucide="sparkles"></i> GENERAR FIGURITA
+        </button>
+      </div>
+    </div>
+
+    <!-- PANEL DERECHO: VISTA PREVIA Y EXPORTACIÓN -->
+    <div class="w-full md:w-1/2 p-6 md:p-8 flex flex-col items-center justify-center bg-white relative">
+      <h2 class="text-xl font-bold text-gray-800 mb-6 w-full text-center">Vista Previa</h2>
+      
+      <div id="figurita-card" class="relative rounded-[12px] shadow-2xl overflow-hidden flex-shrink-0" style="width: var(--card-w); height: var(--card-h); background-color: var(--color-bg);">
+        
+        <!-- Elemento Gráfico: 26 Gigante -->
+        <div class="absolute inset-0 flex justify-center items-center pointer-events-none select-none z-0 overflow-hidden opacity-30 mix-blend-overlay">
+          <span class="text-[260px] font-black text-white -mr-12 drop-shadow-md">2</span>
+          <span class="text-[280px] font-black text-[#ffffff] mt-16 drop-shadow-md">6</span>
+        </div>
+
+        <!-- Retrato -->
+        <div class="absolute bottom-[16%] left-0 w-full h-[75%] z-10 flex justify-center items-end pr-[12%] pl-2">
+          <img id="out-photo" src="" class="w-full h-full object-cover object-top drop-shadow-xl hidden">
+          <div id="photo-placeholder" class="w-24 h-24 rounded-full border-4 border-white/50 flex items-center justify-center mb-10 text-white/50">
+            <i data-lucide="user" class="w-12 h-12"></i>
+          </div>
+        </div>
+
+        <!-- Columna Derecha -->
+        <div class="absolute right-0 top-0 w-[15%] h-[85%] z-20 flex flex-col items-center justify-between py-3">
+          <div class="w-8 h-10 flex flex-col items-center justify-center mb-2">
+             <i data-lucide="trophy" class="text-white w-6 h-6 fill-white drop-shadow"></i>
+          </div>
+          <div class="text-white font-black text-xl vertical-text flex-grow flex items-center justify-center drop-shadow-md pb-4">
+            ARGENTINA
+          </div>
+          <div class="w-7 h-7 rounded-full bg-white border-2 border-[#167F86] shadow-sm overflow-hidden flex flex-col flex-shrink-0 relative">
+             <div class="h-1/3 bg-[#74ACDF] w-full"></div>
+             <div class="h-1/3 bg-white w-full flex items-center justify-center">
+                <div class="w-2 h-2 bg-[#F6B40E] rounded-full"></div>
+             </div>
+             <div class="h-1/3 bg-[#74ACDF] w-full"></div>
+          </div>
+        </div>
+
+        <!-- Bloques de Datos -->
+        <div class="absolute bottom-2.5 left-0 w-full px-2.5 z-30 flex flex-col gap-1 pr-[18%]">
+          <div class="bg-[#167F86] rounded-xl p-1.5 flex flex-col items-center justify-center shadow-md border border-[#106066]/50">
+            <h3 id="out-name" class="text-white font-black text-[22px] uppercase leading-none tracking-tight truncate w-full text-center">
+              NOMBRE JUGADOR
+            </h3>
+            <p id="out-stats" class="text-white font-medium text-[11px] mt-1 opacity-95 tracking-wide">
+              DD/MM/AAAA | 0,00 m | 00 kg
+            </p>
+          </div>
+
+          <div class="bg-[#167F86] rounded-lg py-1 px-2 flex items-center justify-center shadow-sm border border-[#106066]/50">
+            <span class="text-white font-bold text-[10px] uppercase truncate">
+              SIXTOSALINAS (ARG)
+            </span>
+          </div>
+        </div>
+
+        <!-- Sello / Logo Institucional (Reemplazo Panini) -->
+        <div class="absolute bottom-2 right-2 z-40 w-11 h-11 bg-white rounded-full p-0.5 shadow-md flex items-center justify-center border-2 border-[#167F86]">
+          <img src="LOGO escuela de comercio sixto salinas de rivera2.jpg" alt="Logo SSR" class="w-full h-full object-contain rounded-full">
+        </div>
+
+      </div>
+
+      <div id="loading" class="hidden absolute inset-0 bg-white/90 z-50 flex-col items-center justify-center backdrop-blur-sm">
+        <i data-lucide="loader-2" class="w-10 h-10 text-[#4EC8D0] animate-spin mb-3"></i>
+        <p class="text-gray-600 font-bold text-sm">Aplicando IA y generando retrato...</p>
+      </div>
+
+      <div id="export-tools" class="w-full max-w-[280px] mt-6 grid grid-cols-2 gap-2 hidden">
+        <button id="btn-png" class="p-2 bg-gray-800 text-white text-xs font-bold rounded-lg hover:bg-gray-700 flex items-center justify-center gap-1">
+          <i data-lucide="download" class="w-4 h-4"></i> PNG (Alta Calidad)
+        </button>
+        <button id="btn-pdf" class="p-2 bg-red-600 text-white text-xs font-bold rounded-lg hover:bg-red-700 flex items-center justify-center gap-1">
+          <i data-lucide="file-text" class="w-4 h-4"></i> Descargar PDF
+        </button>
+        <button id="btn-print" class="col-span-2 p-2.5 bg-gray-200 text-gray-800 border border-gray-300 text-sm font-bold rounded-lg hover:bg-gray-300 flex items-center justify-center gap-2">
+          <i data-lucide="printer" class="w-4 h-4"></i> Imprimir Hoja A4 (12 Fig)
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <div id="print-sheet" class="hidden"></div>
+
+  <script>
+    lucide.createIcons();
+
+    const inName = document.getElementById('in-name');
+    const inDob = document.getElementById('in-dob');
+    const inHeight = document.getElementById('in-height');
+    const inWeight = document.getElementById('in-weight');
+    const photoUpload = document.getElementById('photo-upload');
+
+    const outName = document.getElementById('out-name');
+    const outStats = document.getElementById('out-stats');
+    const outPhoto = document.getElementById('out-photo');
+    const photoPlaceholder = document.getElementById('photo-placeholder');
+
+    const btnGenerate = document.getElementById('btn-generate');
+    const loading = document.getElementById('loading');
+    const exportTools = document.getElementById('export-tools');
+    const figuritaCard = document.getElementById('figurita-card');
+
+    let uploadedImageUrl = null;
+
+    const updateStats = () => {
+      const dob = inDob.value || 'DD/MM/AAAA';
+      const height = inHeight.value || '0,00 m';
+      const weight = inWeight.value || '00 kg';
+      outStats.textContent = `${dob} | ${height} | ${weight}`;
+    };
+
+    inName.addEventListener('input', (e) => outName.textContent = e.target.value.toUpperCase() || 'NOMBRE JUGADOR');
+    inDob.addEventListener('input', updateStats);
+    inHeight.addEventListener('input', updateStats);
+    inWeight.addEventListener('input', updateStats);
+
+    photoUpload.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (file) {
+        uploadedImageUrl = URL.createObjectURL(file);
+        outPhoto.src = uploadedImageUrl;
+        outPhoto.classList.remove('hidden');
+        photoPlaceholder.classList.add('hidden');
+      }
+    });
+
+    btnGenerate.addEventListener('click', () => {
+      if (!uploadedImageUrl) {
+        alert("Por favor, subí una fotografía primero.");
+        return;
+      }
+      
+      loading.classList.remove('hidden');
+      loading.classList.add('flex');
+      exportTools.classList.add('hidden');
+
+      setTimeout(() => {
+        loading.classList.add('hidden');
+        loading.classList.remove('flex');
+        exportTools.classList.remove('hidden');
+      }, 2500);
+    });
+
+    const generateCanvas = () => {
+      return html2canvas(figuritaCard, {
+        scale: 4, 
+        useCORS: true,
+        backgroundColor: null,
+        logging: false
+      });
+    };
+
+    document.getElementById('btn-png').addEventListener('click', () => {
+      generateCanvas().then(canvas => {
+        const link = document.createElement('a');
+        link.download = `Figurita_${inName.value.replace(/\s+/g, '_') || 'Mundial'}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+      });
+    });
+
+    document.getElementById('btn-pdf').addEventListener('click', () => {
+      generateCanvas().then(canvas => {
+        const imgData = canvas.toDataURL('image/png');
+        const pdf = new jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: [50, 70] });
+        pdf.addImage(imgData, 'PNG', 0, 0, 50, 70);
+        pdf.save(`Figurita_${inName.value.replace(/\s+/g, '_') || 'Mundial'}.pdf`);
+      });
+    });
+
+    document.getElementById('btn-print').addEventListener('click', () => {
+      const printSheet = document.getElementById('print-sheet');
+      printSheet.innerHTML = ''; 
+      
+      const cardHTML = figuritaCard.outerHTML;
+      for (let i = 0; i < 12; i++) {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'sticker-print-wrapper flex justify-center items-center overflow-hidden';
+        
+        let cleanCard = cardHTML.replace('id="figurita-card"', 'class="card-content"');
+        wrapper.innerHTML = cleanCard;
+        printSheet.appendChild(wrapper);
+      }
+      
+      window.print();
+    });
+  </script>
+</body>
+</html>
